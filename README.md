@@ -16,16 +16,18 @@ Aplikasi punya empat jenis pengguna. Pelanggan tidak perlu login.
 
 **Pelanggan**
 - Scan QR di meja, langsung masuk ke halaman menu meja tersebut
-- Cari menu, filter per kategori, dan tambah catatan untuk pesanan (misal: gula sedikit)
+- Cari menu, filter per kategori, pilih varian (ukuran, suhu), dan tambah catatan per menu atau per pesanan
+- Menu tanpa foto otomatis memakai ilustrasi sesuai namanya
 - Pilih metode bayar: cash, transfer bank, atau QRIS
 - Halaman lacak pesanan yang update otomatis (polling tiap beberapa detik)
-- Tombol "sudah bayar" untuk QRIS supaya kasir dapat notifikasi
+- Tombol "Saya sudah bayar" untuk QRIS dan transfer supaya kasir dapat notifikasi
 
 **Kasir**
-- Daftar pesanan masuk dibagi tiga tab: Menunggu, Aktif, Selesai
+- Papan pesanan tiga kolom: Menunggu bayar, Diproses, Siap diantar (jadi tab di layar kecil), plus riwayat hari ini
 - Notifikasi pesanan baru muncul otomatis tanpa reload manual (cek tiap 5 detik)
 - Konfirmasi pembayaran, ubah status (diproses → siap → selesai), atau batalkan dengan alasan
-- Stok otomatis berkurang saat pembayaran dikonfirmasi
+- Hitung kembalian untuk pembayaran cash dan cetak struk 80 mm
+- Stok otomatis berkurang saat pembayaran dikonfirmasi, dan kembali kalau pesanan yang sudah dibayar dibatalkan
 
 **Admin**
 - CRUD menu lengkap dengan upload foto (maks. 5 foto) dan label (Baru, Favorit, Pedas)

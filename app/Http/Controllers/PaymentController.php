@@ -11,7 +11,7 @@ class PaymentController extends Controller
     public function qrisImage()
     {
         $setting = PaymentSetting::current();
-        if (!$setting->qris_image_path || !Storage::disk('public')->exists($setting->qris_image_path)) {
+        if (!$setting->hasQrisImage()) {
             abort(404, 'Gambar QRIS belum diatur.');
         }
         return response()->file(Storage::disk('public')->path($setting->qris_image_path));

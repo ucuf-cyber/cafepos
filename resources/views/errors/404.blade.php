@@ -1,0 +1,1 @@
+@include('errors._page', ['icon' => 'map-pin-off', 'title' => 'Halaman tidak ditemukan', 'text' => 'Kalau Anda baru memindai QR di meja, QR itu mungkin sudah diganti. Minta kasir mengecek mejanya.', 'home' => !request()->is('table/*')])

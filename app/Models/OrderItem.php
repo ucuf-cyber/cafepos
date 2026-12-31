@@ -17,6 +17,12 @@ class OrderItem extends Model
         'subtotal' => 'decimal:2',
     ];
 
+    /** Varian dan catatan item dalam satu baris, misal "L, Dingin, gula sedikit". */
+    public function getDetailTextAttribute(): string
+    {
+        return collect($this->variant ?? [])->flatten()->push($this->notes)->filter()->join(', ');
+    }
+
     public function order()
     {
         return $this->belongsTo(Order::class);

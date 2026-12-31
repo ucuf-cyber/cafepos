@@ -1,48 +1,27 @@
 <!DOCTYPE html>
-<html><head><meta charset="UTF-8"><title>Laporan CaféPos</title>
+<html lang="id"><head><meta charset="UTF-8"><title>Laporan CaféPos</title>
 <style>
-body { font-family: Arial, sans-serif; font-size: 11pt; color: #2A1F1A; }
-h1 { font-family: serif; }
-table { width: 100%; border-collapse: collapse; margin-top: 8pt; }
-th, td { border: 1px solid #ccc; padding: 5pt; text-align: left; }
-th { background: #f5ede0; }
-.kpi { display: flex; gap: 8pt; margin: 8pt 0; }
-.kpi > div { flex:1; border: 1px solid #ccc; padding: 8pt; border-radius: 6pt; }
-.muted { color:#888; font-size: 9pt; }
+@page { margin: 32px 36px; }
+body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; color: #12231d; }
+h1 { font-size: 18pt; margin: 0; color: #0e5c46; } h3 { font-size: 11pt; margin: 18pt 0 6pt; }
+table { width: 100%; border-collapse: collapse; } th, td { padding: 5pt 6pt; text-align: left; border-bottom: 1px solid #d4dfd9; }
+th { background: #e7eeea; } thead { display: table-header-group; } .r { text-align: right; } .muted { color: #50645b; }
+.kpi { margin-top: 12pt; } .kpi td { width: 33%; border: 0; background: #0b382c; color: #fff; padding: 10pt; border-right: 6pt solid #fff; } .kpi b { font-size: 13pt; }
 </style></head><body>
-<h1>☕ CaféPos — Laporan Keuangan</h1>
-<div class="muted">Periode: {{ $from->format('d/m/Y') }} — {{ $to->format('d/m/Y') }}</div>
-<div class="kpi">
-    <div><div class="muted">Total Revenue</div><b style="font-size:14pt">Rp {{ number_format($totalRevenue,0,',','.') }}</b></div>
-    <div><div class="muted">Total Transaksi</div><b style="font-size:14pt">{{ $totalOrders }}</b></div>
-    <div><div class="muted">AOV</div><b style="font-size:14pt">Rp {{ number_format($aov,0,',','.') }}</b></div>
-</div>
-
-<h3>Breakdown Metode Pembayaran</h3>
-<table><tr><th>Metode</th><th>Jumlah Tx</th><th>Total</th></tr>
-@foreach(['cash','transfer','qris'] as $m)
-@php $row = $methods->get($m); @endphp
-<tr><td>{{ strtoupper($m) }}</td><td>{{ $row['count'] ?? 0 }}</td><td>Rp {{ number_format($row['total'] ?? 0, 0, ',', '.') }}</td></tr>
-@endforeach
-</table>
-
-<h3>Top Menu Terlaris</h3>
-<table><tr><th>Menu</th><th>Qty Terjual</th><th>Revenue</th></tr>
-@foreach($topMenus as $tm)
-<tr><td>{{ $tm->menu_name }}</td><td>{{ $tm->qty }}</td><td>Rp {{ number_format($tm->rev,0,',','.') }}</td></tr>
-@endforeach
-</table>
-
-<h3>Detail Transaksi</h3>
-<table><tr><th>Order</th><th>Waktu</th><th>Meja</th><th>Metode</th><th>Total</th></tr>
-@foreach($orders as $o)
-<tr>
-    <td>{{ $o->order_number }}</td>
-    <td>{{ $o->created_at->format('d/m H:i') }}</td>
-    <td>{{ $o->table->table_number ?? '-' }}</td>
-    <td>{{ strtoupper($o->payment_method) }}</td>
-    <td>Rp {{ number_format((float)$o->total_amount,0,',','.') }}</td>
-</tr>
-@endforeach
-</table>
+@php $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.'); @endphp
+<h1>CaféPos</h1>
+<div class="muted">Laporan keuangan {{ $from->format('d/m/Y') }} sampai {{ $to->format('d/m/Y') }}</div>
+<table class="kpi"><tr><td>Omzet<br><b>{{ $rp($totalRevenue) }}</b></td><td>Transaksi<br><b>{{ $totalOrders }}</b></td><td>Rata-rata per transaksi<br><b>{{ $rp($aov) }}</b></td></tr></table>
+<h3>Metode pembayaran</h3>
+<table><tr><th>Metode</th><th class="r">Transaksi</th><th class="r">Total</th></tr>
+@foreach(['cash', 'transfer', 'qris'] as $m) @php $row = $methods->get($m); @endphp
+<tr><td>{{ strtoupper($m) }}</td><td class="r">{{ $row['count'] ?? 0 }}</td><td class="r">{{ $rp($row['total'] ?? 0) }}</td></tr>
+@endforeach</table>
+<h3>Menu terlaris</h3>
+<table><tr><th>Menu</th><th class="r">Terjual</th><th class="r">Omzet</th></tr>
+@foreach($topMenus as $tm)<tr><td>{{ $tm->menu_name }}</td><td class="r">{{ $tm->qty }}</td><td class="r">{{ $rp($tm->rev) }}</td></tr>@endforeach</table>
+<h3>Detail transaksi</h3>
+<table><thead><tr><th>Pesanan</th><th>Waktu</th><th>Meja</th><th>Metode</th><th class="r">Total</th></tr></thead><tbody>
+@foreach($orders as $o)<tr><td>{{ $o->order_number }}</td><td>{{ $o->created_at->format('d/m/Y H:i') }}</td><td>{{ $o->table->table_number ?? '-' }}</td><td>{{ strtoupper($o->payment_method) }}</td><td class="r">{{ $rp($o->total_amount) }}</td></tr>@endforeach
+</tbody></table>
 </body></html>

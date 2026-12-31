@@ -6,14 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Table;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\Encoder;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class AdminTableController extends Controller
 {
     public function index()
     {
-        $tables = Table::orderBy('table_number')->get();
-        return view('admin.tables.index', compact('tables'));
+        $tables = Table::all()->sortBy('table_number', SORT_NATURAL)->values();
+        $qr = $tables->mapWithKeys(fn ($t) => [$t->id => $this->svg($t->qr_url, 200)]);
+        return view('admin.tables.index', compact('tables', 'qr'));
     }
 
     public function create() { return view('admin.tables.create'); }
@@ -52,16 +55,18 @@ class AdminTableController extends Controller
 
     public function destroy(int $id)
     {
-        Table::findOrFail($id)->delete();
+        $table = Table::withCount('orders')->findOrFail($id);
+        if ($table->orders_count > 0) {
+            return back()->with('error', "Meja {$table->table_number} sudah punya riwayat pesanan, jadi tidak bisa dihapus. Nonaktifkan lewat Edit.");
+        }
+        $table->delete();
         return back()->with('success', 'Meja dihapus.');
     }
 
     public function downloadQr(int $id)
     {
         $table = Table::findOrFail($id);
-        $url = url('/table/' . $table->qr_token);
-        $qr = QrCode::format('png')->size(500)->margin(2)->errorCorrection('M')->generate($url);
-        return response($qr)
+        return response($this->png($table->qr_url))
             ->header('Content-Type', 'image/png')
             ->header('Content-Disposition', 'attachment; filename="QR-Meja-' . $table->table_number . '.png"');
     }
@@ -70,7 +75,38 @@ class AdminTableController extends Controller
     {
         $table = Table::findOrFail($id);
         $url = url('/table/' . $table->qr_token);
-        $qrSvg = QrCode::format('svg')->size(300)->margin(1)->errorCorrection('M')->generate($url);
+        $qrSvg = $this->svg($url, 300);
         return view('admin.tables.print', compact('table', 'qrSvg', 'url'));
+    }
+
+    /** SVG tanpa deklarasi XML supaya bisa ditanam langsung di HTML. */
+    private function svg(string $url, int $size): string
+    {
+        $svg = (string) QrCode::format('svg')->size($size)->margin(1)->errorCorrection('M')->generate($url);
+        return preg_replace('/^<\?xml[^>]*\?>\s*/', '', $svg);
+    }
+
+    /** Digambar dengan GD, karena format PNG bawaan simple-qrcode butuh ekstensi Imagick. */
+    private function png(string $url): string
+    {
+        $matrix = Encoder::encode($url, ErrorCorrectionLevel::M())->getMatrix();
+        $scale = 20;
+        $margin = 4;
+        $side = ($matrix->getWidth() + $margin * 2) * $scale;
+        $img = imagecreate($side, $side);
+        imagecolorallocate($img, 255, 255, 255);
+        $black = imagecolorallocate($img, 0, 0, 0);
+        for ($y = 0; $y < $matrix->getHeight(); $y++) {
+            for ($x = 0; $x < $matrix->getWidth(); $x++) {
+                if ($matrix->get($x, $y) === 1) {
+                    $px = ($x + $margin) * $scale;
+                    $py = ($y + $margin) * $scale;
+                    imagefilledrectangle($img, $px, $py, $px + $scale - 1, $py + $scale - 1, $black);
+                }
+            }
+        }
+        ob_start();
+        imagepng($img);
+        return ob_get_clean();
     }
 }

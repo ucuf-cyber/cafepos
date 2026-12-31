@@ -1,26 +1,19 @@
 @extends('layouts.app')
-@section('title','Kategori')
-@section('header','Kategori Menu')
+@section('title', 'Kategori · CaféPos')
+@section('header', 'Kategori')
+@section('subheader', 'Urutan di sini sama dengan urutan di menu pelanggan')
 @section('content')
-<div class="flex justify-end mb-4"><a href="{{ route('admin.categories.create') }}" class="btn-primary" data-testid="add-cat">+ Tambah Kategori</a></div>
-<div class="card overflow-hidden">
-    <table class="w-full text-sm">
-        <thead class="bg-coffee-50 dark:bg-coffee-700/50 text-left"><tr><th class="px-4 py-3">Icon</th><th>Nama</th><th>Urutan</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-        @forelse($categories as $c)
-        <tr class="border-t border-coffee-100 dark:border-coffee-700">
-            <td class="px-4 py-2 text-2xl">{{ $c->icon }}</td>
-            <td class="font-semibold">{{ $c->name }}</td>
-            <td>{{ $c->sort_order }}</td>
-            <td>@if($c->is_active)<span class="badge-green">Aktif</span>@else<span class="badge-gray">Nonaktif</span>@endif</td>
-            <td class="space-x-2">
-                <a href="{{ route('admin.categories.edit', $c->id) }}" class="btn-ghost btn-sm">✏️</a>
-                <form method="POST" action="{{ route('admin.categories.destroy', $c->id) }}" class="inline" onsubmit="return confirm('Hapus?')">@csrf @method('DELETE')<button class="btn-danger btn-sm">🗑</button></form>
-            </td>
-        </tr>
-        @empty <tr><td colspan="5" class="py-6 text-center text-coffee-500">Belum ada kategori</td></tr>
-        @endforelse
-        </tbody>
-    </table>
+<div class="flex justify-end mb-5"><a href="{{ route('admin.categories.create') }}" class="btn-primary" data-testid="add-cat"><x-icon name="plus" />Tambah kategori</a></div>
+<div class="card divide-y divide-line overflow-hidden max-w-3xl">
+    @forelse($categories as $c)
+    <div class="flex items-center gap-4 px-4 py-3">
+        <span class="grid place-items-center w-12 h-12 rounded-xl bg-brand-soft text-brand shrink-0"><x-cat-icon :icon="$c->icon" class="!w-6 !h-6" /></span>
+        <div class="flex-1 min-w-0"><div class="font-semibold">{{ $c->name }}</div><div class="text-sm text-muted">{{ $c->menu_items_count }} menu, urutan {{ $c->sort_order }}</div></div>
+        <span class="{{ $c->is_active ? 'badge-green' : 'badge-gray' }}">{{ $c->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+        <a href="{{ route('admin.categories.edit', $c->id) }}" class="btn-icon btn-ghost btn-sm" aria-label="Edit {{ $c->name }}" title="Edit"><x-icon name="pencil" /></a>
+        <form method="POST" action="{{ route('admin.categories.destroy', $c->id) }}" data-confirm="Hapus kategori {{ $c->name }}?">@csrf @method('DELETE')<button class="btn-icon btn-danger btn-sm" aria-label="Hapus {{ $c->name }}" title="Hapus"><x-icon name="trash-2" /></button></form>
+    </div>
+    @empty <x-empty icon="tags">Belum ada kategori. Buat satu sebelum menambah menu.</x-empty>
+    @endforelse
 </div>
 @endsection

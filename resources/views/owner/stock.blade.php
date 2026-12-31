@@ -1,27 +1,15 @@
 @extends('layouts.app')
-@section('title','Monitor Stok')
-@section('header','Monitor Stok Menu')
-@section('subheader','Tampilan view-only — Admin yang mengelola stok')
+@section('title', 'Stok · CaféPos')
+@section('header', 'Stok')
+@section('subheader', 'Hanya lihat. Perubahan stok dilakukan admin.')
 @section('content')
-<div class="card overflow-hidden">
-<table class="w-full text-sm">
-    <thead class="bg-coffee-50 dark:bg-coffee-700/50 text-left"><tr><th class="px-4 py-3">Menu</th><th>Kategori</th><th>Stok</th><th>Alert</th><th>Status</th></tr></thead>
+<div class="card overflow-hidden"><div class="overflow-x-auto"><table class="table">
+    <thead><tr><th>Menu</th><th>Kategori</th><th class="!text-right">Stok</th><th class="min-w-[180px]">Terhadap batas minimum</th><th>Status</th></tr></thead>
     <tbody>
-    @foreach($menus as $m)
-    <tr class="border-t border-coffee-100 dark:border-coffee-700">
-        <td class="px-4 py-2 font-semibold">{{ $m->name }}</td>
-        <td>{{ $m->category->name ?? '-' }}</td>
-        <td class="font-mono-num font-bold">{{ $m->stock_qty }}</td>
-        <td class="font-mono-num text-coffee-500">{{ $m->stock_alert_min }}</td>
-        <td>
-            @if($m->stock_qty<=0)<span class="badge-red">Habis</span>
-            @elseif($m->stock_qty <= $m->stock_alert_min)<span class="badge-amber">Kritis</span>
-            @elseif($m->stock_qty <= $m->stock_alert_min*2)<span class="badge-amber">Menipis</span>
-            @else <span class="badge-green">Aman</span>@endif
-        </td>
-    </tr>
-    @endforeach
+    @forelse($menus as $m)
+    <tr><td class="font-semibold">{{ $m->name }}</td><td class="whitespace-nowrap"><span class="inline-flex items-center gap-2"><x-cat-icon :icon="$m->category->icon ?? null" class="text-muted" />{{ $m->category->name ?? '-' }}</span></td><td class="num text-right font-bold">{{ $m->stock_qty }}</td><td><x-stock-meter :menu="$m" /><div class="text-xs text-muted num mt-1.5">Minimum {{ $m->stock_alert_min }}</div></td><td><x-stock-badge :menu="$m" /></td></tr>
+    @empty <tr><td colspan="5"><x-empty icon="package">Belum ada menu.</x-empty></td></tr>
+    @endforelse
     </tbody>
-</table>
-</div>
+</table></div></div>
 @endsection

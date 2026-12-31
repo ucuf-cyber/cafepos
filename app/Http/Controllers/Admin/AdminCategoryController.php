@@ -10,7 +10,7 @@ class AdminCategoryController extends Controller
 {
     public function index()
     {
-        $categories = Category::orderBy('sort_order')->get();
+        $categories = Category::withCount('menuItems')->orderBy('sort_order')->get();
         return view('admin.categories.index', compact('categories'));
     }
 
@@ -36,7 +36,11 @@ class AdminCategoryController extends Controller
 
     public function destroy(int $id)
     {
-        Category::findOrFail($id)->delete();
+        $category = Category::withCount('menuItems')->findOrFail($id);
+        if ($category->menu_items_count > 0) {
+            return back()->with('error', "Kategori {$category->name} masih punya {$category->menu_items_count} menu. Pindahkan menunya dulu.");
+        }
+        $category->delete();
         return back()->with('success', 'Kategori dihapus.');
     }
 

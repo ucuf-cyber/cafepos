@@ -34,7 +34,7 @@ class OwnerDashboardController extends Controller
         $aov = $totalOrders > 0 ? $totalRevenue / $totalOrders : 0;
 
         // Previous period for delta
-        $prevDays = $from->diffInDays($to) + 1;
+        $prevDays = (int) $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) + 1;
         $prevFrom = $from->copy()->subDays($prevDays);
         $prevTo = $from->copy()->subDay()->endOfDay();
         $prevBase = Order::where('payment_status', 'dikonfirmasi')
@@ -43,7 +43,7 @@ class OwnerDashboardController extends Controller
         $prevOrders = (clone $prevBase)->count();
         $prevAov = $prevOrders > 0 ? $prevRevenue / $prevOrders : 0;
 
-        $delta = fn($curr, $prev) => $prev > 0 ? round((($curr - $prev) / $prev) * 100, 1) : ($curr > 0 ? 100 : 0);
+        $delta = fn($curr, $prev) => $prev > 0 ? round((($curr - $prev) / $prev) * 100, 1) : null;
 
         // Payment breakdown
         $methods = (clone $base)
@@ -73,7 +73,7 @@ class OwnerDashboardController extends Controller
             $row = $dailyRows->get($key);
             $dailyRevenue[] = [
                 'date' => $key,
-                'label' => $d->format('d M'),
+                'label' => $d->translatedFormat('j M'),
                 'total' => (float) ($row->total ?? 0),
                 'count' => (int) ($row->cnt ?? 0),
             ];

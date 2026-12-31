@@ -33,13 +33,6 @@ class Order extends Model
         return $this->belongsTo(User::class, 'payment_confirmed_by');
     }
 
-    public static function generateOrderNumber(): string
-    {
-        $last = self::orderByDesc('id')->first();
-        $next = $last ? $last->id + 1 : 1;
-        return '#' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
-    }
-
     public function getStatusLabelAttribute(): string
     {
         return [

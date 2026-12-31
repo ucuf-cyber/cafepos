@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AdminMenuController;
 use App\Http\Controllers\Admin\AdminCategoryController;
@@ -38,6 +39,12 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// ── NOTIFIKASI ───────────────────────────────────────────────
+Route::middleware(['auth', 'role:kasir,admin'])->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::post('/read', [NotificationController::class, 'read'])->name('read');
+});
+
 // ── KASIR ─────────────────────────────────────────────────────
 Route::middleware(['auth', 'role:kasir,admin'])->prefix('kasir')->name('kasir.')->group(function () {
     Route::get('/dashboard', [KasirController::class, 'dashboard'])->name('dashboard');
@@ -52,7 +59,7 @@ Route::middleware(['auth', 'role:kasir,admin'])->prefix('kasir')->name('kasir.')
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
 
-    Route::resource('menu', AdminMenuController::class);
+    Route::resource('menu', AdminMenuController::class)->except(['show']);
     Route::post('menu/{id}/images', [AdminMenuController::class, 'uploadImages'])->name('menu.images.upload');
     Route::delete('menu/{id}/images/{imageId}', [AdminMenuController::class, 'deleteImage'])->name('menu.images.delete');
     Route::patch('menu/{id}/stock', [AdminMenuController::class, 'updateStock'])->name('menu.stock');
