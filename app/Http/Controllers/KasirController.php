@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MenuItem;
 use App\Models\Notification;
 use App\Models\Order;
 use App\Models\StockHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class KasirController extends Controller
 {
@@ -15,23 +17,36 @@ class KasirController extends Controller
     {
         $pending = Order::with(['table', 'items'])
             ->where('status', 'menunggu_konfirmasi')
-            ->orderByDesc('created_at')->get();
+            ->orderBy('created_at')->get();
 
         $active = Order::with(['table', 'items'])
             ->whereIn('status', ['dikonfirmasi', 'diproses', 'siap'])
-            ->orderByDesc('created_at')->get();
+            ->orderBy('created_at')->get();
 
         $done = Order::with(['table'])
             ->whereDate('updated_at', today())
             ->whereIn('status', ['selesai', 'dibatalkan'])
             ->orderByDesc('updated_at')->limit(30)->get();
 
-        return view('kasir.dashboard', compact('pending', 'active', 'done'));
+        $lastId = (int) Order::max('id');
+        $version = $this->boardVersion();
+
+        return view('kasir.dashboard', compact('pending', 'active', 'done', 'lastId', 'version'));
+    }
+
+    /** Berubah setiap kali ada pesanan masuk, pindah status, atau klaim bayar. */
+    private function boardVersion(): string
+    {
+        $open = Order::whereIn('status', ['menunggu_konfirmasi', 'dikonfirmasi', 'diproses', 'siap'])
+            ->orderBy('id')->get(['id', 'status', 'customer_paid_claim'])
+            ->map(fn ($o) => $o->id . $o->status . (int) $o->customer_paid_claim)->join('|');
+
+        return md5(today()->toDateString() . $open);
     }
 
     public function show(int $id)
     {
-        $order = Order::with(['table', 'items.menuItem.images'])->findOrFail($id);
+        $order = Order::with(['table', 'items', 'confirmedBy'])->findOrFail($id);
         return view('kasir.show', compact('order'));
     }
 
@@ -43,6 +58,7 @@ class KasirController extends Controller
             ->where('status', 'menunggu_konfirmasi')
             ->orderBy('id')->get();
         return response()->json([
+            'version' => $this->boardVersion(),
             'orders' => $orders->map(fn($o) => [
                 'id' => $o->id,
                 'order_number' => $o->order_number,
@@ -55,16 +71,22 @@ class KasirController extends Controller
 
     public function confirm(int $id)
     {
-        $order = Order::with('items')->findOrFail($id);
-        if ($order->status !== 'menunggu_konfirmasi') {
-            return back()->with('error', 'Pesanan sudah diproses.');
-        }
-        DB::transaction(function () use ($order) {
+        DB::transaction(function () use ($id) {
+            // Dikunci supaya dua kasir yang menekan bersamaan tidak memotong stok dua kali
+            $order = Order::with('items')->lockForUpdate()->findOrFail($id);
+            if ($order->status !== 'menunggu_konfirmasi') {
+                throw ValidationException::withMessages(['order' => 'Pesanan ini sudah diproses.']);
+            }
             // decrement stock
             foreach ($order->items as $item) {
-                $menu = $item->menuItem;
+                $menu = MenuItem::lockForUpdate()->find($item->menu_item_id);
                 if (!$menu) continue;
                 $before = $menu->stock_qty;
+                if ($before < $item->quantity) {
+                    throw ValidationException::withMessages([
+                        'order' => "Stok {$menu->name} tinggal {$before}, pesanan {$order->order_number} butuh {$item->quantity}. Restock dulu atau batalkan pesanan.",
+                    ]);
+                }
                 $menu->decrement('stock_qty', $item->quantity);
                 $menu->refresh();
                 if ($menu->stock_qty <= 0) {
@@ -111,8 +133,12 @@ class KasirController extends Controller
         $data = $request->validate([
             'status' => 'required|in:diproses,siap,selesai',
         ]);
-        $order = Order::findOrFail($id);
-        $order->update(['status' => $data['status']]);
+        // Status hanya boleh maju satu langkah; pesanan batal tidak bisa dihidupkan lagi
+        $from = ['diproses' => 'dikonfirmasi', 'siap' => 'diproses', 'selesai' => 'siap'][$data['status']];
+        $moved = Order::whereKey($id)->where('status', $from)->update(['status' => $data['status']]);
+        if (!$moved) {
+            return back()->with('error', 'Status pesanan sudah berubah. Cek lagi papan pesanan.');
+        }
         return back()->with('success', 'Status diperbarui.');
     }
 
@@ -121,15 +147,38 @@ class KasirController extends Controller
         $data = $request->validate([
             'reason' => 'required|string|max:200',
         ]);
-        $order = Order::findOrFail($id);
-        if (in_array($order->status, ['selesai', 'dibatalkan'])) {
-            return back()->with('error', 'Pesanan tidak bisa dibatalkan.');
-        }
-        $order->update([
-            'status' => 'dibatalkan',
-            'payment_status' => 'dibatalkan',
-            'cancellation_reason' => $data['reason'],
-        ]);
+        DB::transaction(function () use ($id, $data) {
+            $order = Order::with('items')->lockForUpdate()->findOrFail($id);
+            if (in_array($order->status, ['selesai', 'dibatalkan'])) {
+                throw ValidationException::withMessages(['order' => 'Pesanan ini tidak bisa dibatalkan lagi.']);
+            }
+            // Stok sudah dipotong saat pembayaran dikonfirmasi, jadi dikembalikan
+            if ($order->payment_status === 'dikonfirmasi') {
+                foreach ($order->items as $item) {
+                    $menu = MenuItem::lockForUpdate()->find($item->menu_item_id);
+                    if (!$menu) continue;
+                    $before = $menu->stock_qty;
+                    $menu->stock_qty = $before + $item->quantity;
+                    if ($before <= 0) $menu->is_available = true;
+                    $menu->save();
+                    StockHistory::create([
+                        'menu_item_id' => $menu->id,
+                        'menu_name' => $menu->name,
+                        'qty_before' => $before,
+                        'qty_change' => $item->quantity,
+                        'qty_after' => $menu->stock_qty,
+                        'reason' => 'koreksi',
+                        'order_id' => $order->id,
+                        'changed_by' => Auth::id(),
+                    ]);
+                }
+            }
+            $order->update([
+                'status' => 'dibatalkan',
+                'payment_status' => 'dibatalkan',
+                'cancellation_reason' => $data['reason'],
+            ]);
+        });
         return back()->with('success', 'Pesanan dibatalkan.');
     }
 }

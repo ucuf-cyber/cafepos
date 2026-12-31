@@ -6,6 +6,8 @@
         "dev": "vite"
     },
     "devDependencies": {
+        "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+        "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
         "@tailwindcss/forms": "^0.5.7",
         "alpinejs": "^3.14.1",
         "autoprefixer": "^10.4.20",
@@ -13,6 +15,7 @@
         "chart.js": "^4.4.4",
         "flatpickr": "^4.6.13",
         "laravel-vite-plugin": "^1.0",
+        "lucide-static": "^1.97.0",
         "postcss": "^8.4.47",
         "tailwindcss": "^3.4.13",
         "vite": "^5.4.8"

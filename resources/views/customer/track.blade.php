@@ -1,99 +1,104 @@
 @extends('layouts.customer')
 @section('title', 'Pesanan ' . $order->order_number)
+@push('modules', 'resources/js/pages/customer.js')
 @section('content')
-<div x-data="trackOrder()" x-init="startPolling()" class="min-h-screen px-4 py-8 max-w-lg mx-auto">
-    <div class="card p-6 mb-6">
-        <div class="flex items-start justify-between">
-            <div>
-                <div class="text-xs uppercase tracking-widest text-coffee-500">CaféPos · Meja {{ $order->table->table_number }}</div>
-                <div class="font-display text-3xl font-semibold mt-1 text-coffee-900 dark:text-cream-50">{{ $order->order_number }}</div>
-            </div>
-            <div class="text-right">
-                <div class="text-xs text-coffee-500">Total</div>
-                <div class="font-mono-num font-bold text-2xl text-caramel-600">Rp {{ number_format((float)$order->total_amount, 0, ',', '.') }}</div>
-            </div>
+@php $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.'); @endphp
+<div x-data="trackOrder({{ Js::from([
+        'token' => $table->qr_token, 'number' => $order->order_number, 'status' => $order->status, 'paymentStatus' => $order->payment_status, 'reason' => $order->cancellation_reason,
+        'statusUrl' => route('customer.status', [$table->qr_token, $order->id]), 'trackUrl' => route('customer.track', [$table->qr_token, $order->id]), 'justPlaced' => (bool) session('order_placed'),
+    ]) }})" class="min-h-screen pb-10">
+    <header class="tegel text-white pt-5 pb-24">
+        <div class="max-w-lg mx-auto px-4 flex items-center justify-between">
+            <a href="{{ route('customer.menu', $table->qr_token) }}" class="flex items-center gap-2 min-h-[44px] font-semibold" data-testid="back-menu"><x-icon name="arrow-left" />Menu</a>
+            <x-theme-toggle class="grid place-items-center w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20" />
         </div>
-        <div class="mt-4 text-xs">
-            <span class="badge-amber" x-show="status==='menunggu_konfirmasi'">⏳ Menunggu Konfirmasi Kasir</span>
-            <span class="badge-blue"  x-show="status==='dikonfirmasi'">✅ Pembayaran Dikonfirmasi</span>
-            <span class="badge-purple" x-show="status==='diproses'">🔄 Sedang Diproses</span>
-            <span class="badge-green" x-show="status==='siap'">🔔 Pesanan Siap</span>
-            <span class="badge-gray" x-show="status==='selesai'">✓ Selesai</span>
-            <span class="badge-red" x-show="status==='dibatalkan'">❌ Dibatalkan</span>
+        <div class="max-w-lg mx-auto px-4 mt-4 flex items-end justify-between gap-4">
+            <div><p class="text-white/75">Meja {{ $table->table_number }}</p><h1 class="text-4xl font-bold">{{ $order->order_number }}</h1></div>
+            <div class="text-right"><p class="text-white/75 text-sm">Total</p><p class="text-xl font-bold">{{ $rp($order->total_amount) }}</p></div>
         </div>
-    </div>
+    </header>
 
-    <!-- Method info -->
-    @if($order->payment_method === 'qris')
-    <div class="card p-6 mb-6 text-center">
-        <div class="text-xs uppercase tracking-widest text-coffee-500">📱 Bayar dengan QRIS</div>
-        <img src="{{ url('/payment/qris') }}" onerror="this.style.display='none'" class="mx-auto my-4 rounded-xl max-w-[220px]" alt="QRIS">
-        <div class="text-coffee-500 text-sm">Total: <span class="font-mono-num font-bold text-coffee-900 dark:text-cream-50">Rp {{ number_format((float)$order->total_amount, 0, ',', '.') }}</span></div>
-        @if($order->payment_status === 'menunggu')
-        <form method="POST" action="{{ route('customer.paid', ['token'=>$order->table->qr_token, 'id'=>$order->id]) }}" class="mt-4">
-            @csrf
-            <button class="btn-primary w-full" data-testid="paid-btn" {{ $order->customer_paid_claim ? 'disabled' : '' }}>
-                {{ $order->customer_paid_claim ? '✓ Sudah Diberitahu' : '✅ Sudah Bayar — Beritahu Kasir' }}
-            </button>
-        </form>
-        @endif
-    </div>
-    @elseif($order->payment_method === 'transfer')
-    <div class="card p-6 mb-6">
-        <div class="text-xs uppercase tracking-widest text-coffee-500 mb-3">🏦 Transfer Bank</div>
-        <div class="text-sm text-coffee-600 dark:text-cream-100/80 mb-3">Transfer ke salah satu rekening berikut, lalu tunjukkan bukti ke kasir.</div>
-        <div id="bank-list" class="space-y-2 text-sm"></div>
-        <script>
-        fetch('{{ url('/payment/bank-accounts') }}').then(r=>r.json()).then(banks=>{
-            document.getElementById('bank-list').innerHTML = banks.map(b=>`
-                <div class="p-3 rounded-xl bg-coffee-50 dark:bg-coffee-700/50">
-                    <div class="text-xs uppercase">${b.bank_name}</div>
-                    <div class="font-mono-num font-bold text-lg">${b.account_number}</div>
-                    <div class="text-xs">a.n. ${b.account_name}</div>
-                </div>`).join('');
-        });
-        </script>
-    </div>
-    @else
-    <div class="card p-6 mb-6 text-center">
-        <div class="text-4xl mb-2">💵</div>
-        <div class="font-semibold">Pembayaran Cash</div>
-        <div class="text-sm text-coffee-500 mt-1">Siapkan uang tunai. Kasir akan menghampiri meja Anda.</div>
-    </div>
-    @endif
+    <div class="max-w-lg mx-auto px-4 -mt-16 space-y-4">
+        <section class="card p-6 text-center" aria-live="polite">
+            <template x-if="status !== 'dibatalkan'">
+                <div>
+                    {{-- Cangkir terisi mengikuti status --}}
+                    <svg viewBox="0 0 120 120" class="w-44 h-44 mx-auto" aria-hidden="true">
+                        <clipPath id="cup-clip"><path d="M26 48h60v22a26 26 0 0 1-26 26h-8a26 26 0 0 1-26-26z"/></clipPath>
+                        <g class="steam text-muted" x-show="step >= 1" x-transition.opacity.duration.700ms fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M46 42c-5-6 5-9 0-16"/><path d="M57 38c-5-6 5-9 0-16"/><path d="M68 42c-5-6 5-9 0-16"/></g>
+                        <path d="M18 99h78c0 4-5 6-10 6H28c-5 0-10-2-10-6z" class="fill-sunken stroke-brand" stroke-width="2.5" stroke-linejoin="round"/>
+                        <path d="M86 54h6a10 10 0 0 1 0 20h-7" fill="none" class="stroke-brand" stroke-width="5"/>
+                        <path d="M26 48h60v22a26 26 0 0 1-26 26h-8a26 26 0 0 1-26-26z" class="fill-sunken"/>
+                        <g clip-path="url(#cup-clip)"><g class="pour" :style="`transform: translateY(${(1 - fill) * 44}px)`"><path d="M10 54q12-4 24 0t24 0 24 0 24 0v60H10z" fill="#4A2412"/><path d="M10 54q12-4 24 0t24 0 24 0 24 0v7q-12 4-24 0t-24 0-24 0-24 0z" fill="#C98A3F"/></g></g>
+                        <path d="M26 48h60v22a26 26 0 0 1-26 26h-8a26 26 0 0 1-26-26z" fill="none" class="stroke-brand" stroke-width="2.5" stroke-linejoin="round"/>
+                    </svg>
+                    <h2 class="text-2xl font-bold mt-2" x-text="['Menunggu konfirmasi kasir', 'Sedang disiapkan', 'Pesanan siap', 'Selamat menikmati'][step]"></h2>
+                    <p class="text-muted mt-1" x-text="['Pesanan sudah masuk. Kasir akan mengecek pembayaran.', 'Pembayaran diterima. Dapur sedang mengerjakan pesanan Anda.', 'Pesanan segera sampai di meja Anda.', 'Pesanan selesai. Terima kasih sudah mampir.'][step]"></p>
+                    <ol class="grid grid-cols-4 mt-7">
+                        @foreach([['receipt-text', 'Masuk'], ['chef-hat', 'Diproses'], ['hand-platter', 'Siap'], ['check-check', 'Selesai']] as $i => [$icon, $label])
+                        <li class="relative flex flex-col items-center gap-2" :aria-current="step === {{ $i }} ? 'step' : null">
+                            @if($i)<span class="absolute top-5 right-1/2 w-full h-1 bg-sunken"><span class="block h-full bg-brand origin-left transition-transform duration-700" :style="`transform: scaleX(${step >= {{ $i }} ? 1 : 0})`"></span></span>@endif
+                            <span class="relative z-10 grid place-items-center w-11 h-11 rounded-full transition-colors duration-500" :class="step >= {{ $i }} ? 'bg-brand text-brand-on' : 'bg-sunken text-muted'"><x-icon :name="$icon" /></span>
+                            <span class="text-[13px] font-semibold" :class="step >= {{ $i }} ? '' : 'text-muted'">{{ $label }}</span>
+                        </li>
+                        @endforeach
+                    </ol>
+                </div>
+            </template>
+            <template x-if="status === 'dibatalkan'">
+                <div class="py-4"><span class="pop inline-grid place-items-center w-20 h-20 rounded-full bg-bad-soft text-bad"><x-icon name="circle-x" class="!w-10 !h-10" /></span><h2 class="text-2xl font-bold mt-4">Pesanan dibatalkan</h2><p class="text-muted mt-1" x-text="reason ? 'Alasan: ' + reason : 'Tanyakan ke kasir untuk detailnya.'"></p></div>
+            </template>
+        </section>
 
-    <!-- Items -->
-    <div class="card p-5 mb-6">
-        <div class="font-semibold mb-3">Detail Pesanan</div>
-        @foreach($order->items as $it)
-        <div class="flex justify-between py-2 border-b border-coffee-100 dark:border-coffee-700 last:border-0">
-            <div>
-                <div class="text-sm font-semibold">{{ $it->menu_name }}</div>
-                <div class="text-xs text-coffee-500">{{ $it->quantity }} × Rp {{ number_format((float)$it->unit_price,0,',','.') }}</div>
+        <section class="card p-5" x-show="paymentStatus === 'menunggu'" x-transition>
+            @if($order->payment_method === 'qris')
+                <h2 class="card-title"><x-icon name="qr-code" class="text-brand" />Bayar dengan QRIS</h2>
+                @if($hasQris)
+                    <img src="{{ route('payment.qris') }}" class="mx-auto my-4 rounded-xl w-60 bg-white p-2" alt="Kode QRIS CaféPos">
+                    <p class="text-center text-muted text-sm">Pindai dengan e-wallet atau m-banking, bayar <b class="text-ink">{{ $rp($order->total_amount) }}</b>.</p>
+                @else
+                    <p class="text-muted mt-2">Kode QRIS belum tersedia di aplikasi. Minta kode QRIS ke kasir.</p>
+                @endif
+            @elseif($order->payment_method === 'transfer')
+                <h2 class="card-title"><x-icon name="landmark" class="text-brand" />Transfer bank</h2>
+                <p class="text-muted text-sm mt-1">Transfer <b class="text-ink">{{ $rp($order->total_amount) }}</b> ke salah satu rekening, lalu tunjukkan buktinya ke kasir.</p>
+                <div class="divide-y divide-line mt-2">
+                @forelse($banks as $b)
+                    <div class="flex items-center gap-3 py-3">
+                        <div class="flex-1 min-w-0"><div class="text-sm text-muted">{{ $b->bank_name }}, a.n. {{ $b->account_name }}</div><div class="font-bold text-lg num">{{ $b->account_number }}</div></div>
+                        <button type="button" class="btn-secondary btn-sm" onclick="copyText({{ Js::from($b->account_number) }}, 'Nomor rekening disalin')"><x-icon name="copy" />Salin</button>
+                    </div>
+                @empty
+                    <p class="py-3 text-muted">Rekening belum diatur. Tanyakan ke kasir.</p>
+                @endforelse
+                </div>
+            @else
+                <h2 class="card-title"><x-icon name="banknote" class="text-brand" />Bayar cash</h2>
+                <p class="text-muted mt-1">Siapkan <b class="text-ink">{{ $rp($order->total_amount) }}</b>. Kasir akan datang ke meja Anda.</p>
+            @endif
+            @if($order->payment_method !== 'cash')
+            <form method="POST" action="{{ route('customer.paid', [$table->qr_token, $order->id]) }}" class="mt-4">
+                @csrf
+                @if($order->customer_paid_claim)
+                    <div class="flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-good-soft text-good font-semibold"><x-icon name="circle-check" />Kasir sudah diberi tahu</div>
+                @else
+                    <button class="btn-primary w-full" data-testid="paid-btn"><x-icon name="check" />Saya sudah bayar</button>
+                @endif
+            </form>
+            @endif
+        </section>
+
+        <section class="card p-5">
+            <h2 class="card-title mb-2"><x-icon name="receipt-text" class="text-brand" />Rincian pesanan</h2>
+            @foreach($order->items as $it)
+            <div class="flex justify-between gap-4 py-2.5 border-b border-line last:border-0">
+                <div><div class="font-semibold">{{ $it->quantity }}× {{ $it->menu_name }}</div>@if($it->detail_text)<div class="text-sm text-muted">{{ $it->detail_text }}</div>@endif</div>
+                <div class="num whitespace-nowrap">{{ $rp($it->subtotal) }}</div>
             </div>
-            <div class="font-mono-num text-sm">Rp {{ number_format((float)$it->subtotal,0,',','.') }}</div>
-        </div>
-        @endforeach
+            @endforeach
+            @if($order->notes)<p class="flex gap-2 text-sm text-muted mt-3"><x-icon name="sticky-note" />{{ $order->notes }}</p>@endif
+        </section>
+        <a href="{{ route('customer.menu', $table->qr_token) }}" class="btn-secondary w-full"><x-icon name="plus" />Pesan lagi</a>
     </div>
-
-    <a href="{{ route('customer.menu', $order->table->qr_token) }}" class="btn-secondary w-full" data-testid="back-menu">← Kembali ke Menu</a>
 </div>
-
-<script>
-function trackOrder() {
-    return {
-        status: @json($order->status),
-        startPolling() {
-            setInterval(async () => {
-                const r = await fetch('{{ route('customer.status', ['token'=>$order->table->qr_token, 'id'=>$order->id]) }}');
-                const j = await r.json();
-                if (j.status !== this.status) {
-                    this.status = j.status;
-                    window.toast('Status: ' + j.status_label, 'info');
-                }
-            }, 5000);
-        }
-    }
-}
-</script>
 @endsection

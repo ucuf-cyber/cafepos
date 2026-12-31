@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class PaymentSetting extends Model
 {
@@ -15,6 +16,11 @@ class PaymentSetting extends Model
         'transfer_active' => 'boolean',
         'qris_active' => 'boolean',
     ];
+
+    public function hasQrisImage(): bool
+    {
+        return $this->qris_image_path && Storage::disk('public')->exists($this->qris_image_path);
+    }
 
     public static function current(): self
     {

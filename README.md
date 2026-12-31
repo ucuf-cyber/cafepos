@@ -2,7 +2,7 @@
 
 Aplikasi kasir dan manajemen kafe berbasis web. Pelanggan pesan sendiri lewat scan QR di meja, kasir tinggal konfirmasi pembayaran, admin mengatur menu dan stok, dan owner bisa memantau omzet dari dashboard.
 
-Dibuat dengan Laravel 11, Tailwind CSS, Alpine.js, dan Chart.js.
+Dibuat dengan Laravel 11, Tailwind CSS, Alpine.js, dan Chart.js. Tampilannya mengikuti ukuran layar HP sampai desktop, dan punya mode terang serta gelap.
 
 ![Dashboard Owner](docs/screenshots/12-owner-dashboard.png)
 
@@ -16,30 +16,35 @@ Aplikasi punya empat jenis pengguna. Pelanggan tidak perlu login.
 
 **Pelanggan**
 - Scan QR di meja, langsung masuk ke halaman menu meja tersebut
-- Cari menu, filter per kategori, dan tambah catatan untuk pesanan (misal: gula sedikit)
+- Cari menu, filter per kategori, pilih varian (ukuran, suhu), dan tambah catatan per menu atau per pesanan
+- Menu tanpa foto otomatis memakai ilustrasi sesuai namanya
 - Pilih metode bayar: cash, transfer bank, atau QRIS
 - Halaman lacak pesanan yang update otomatis (polling tiap beberapa detik)
-- Tombol "sudah bayar" untuk QRIS supaya kasir dapat notifikasi
+- Tombol "Saya sudah bayar" untuk QRIS dan transfer supaya kasir dapat notifikasi
 
 **Kasir**
-- Daftar pesanan masuk dibagi tiga tab: Menunggu, Aktif, Selesai
+- Papan pesanan tiga kolom: Menunggu bayar, Diproses, Siap diantar (jadi tab di layar kecil), plus riwayat hari ini
 - Notifikasi pesanan baru muncul otomatis tanpa reload manual (cek tiap 5 detik)
 - Konfirmasi pembayaran, ubah status (diproses → siap → selesai), atau batalkan dengan alasan
-- Stok otomatis berkurang saat pembayaran dikonfirmasi
+- Hitung kembalian untuk pembayaran cash dan cetak struk 80 mm
+- Stok otomatis berkurang saat pembayaran dikonfirmasi, dan kembali kalau pesanan yang sudah dibayar dibatalkan
 
 **Admin**
 - CRUD menu lengkap dengan upload foto (maks. 5 foto) dan label (Baru, Favorit, Pedas)
-- CRUD kategori
-- Manajemen meja: generate QR code per meja, download PNG, atau print langsung
+- Atur varian menu, misalnya ukuran atau suhu
+- CRUD kategori dengan pilihan ikon
+- Manajemen meja: QR code per meja tampil langsung, bisa diunduh sebagai PNG atau dicetak
 - Kelola stok: restock/koreksi manual, ada riwayat perubahan stok
 - Menu otomatis nonaktif kalau stok habis, dan ada peringatan kalau stok di bawah batas minimum
 - Atur metode pembayaran yang aktif, upload gambar QRIS, kelola rekening bank
-- Manajemen akun pengguna (admin, kasir, owner)
+- Manajemen akun pengguna (admin, kasir, owner), termasuk menonaktifkan akun
+- Lonceng notifikasi untuk stok kritis dan stok habis (kasir punya lonceng sendiri untuk pesanan)
+- Data yang sudah punya riwayat transaksi tidak bisa dihapus, hanya dinonaktifkan
 
 **Owner**
 - Dashboard keuangan dengan filter periode (hari ini, 7 hari, 30 hari, bulan ini, dll.)
 - Ringkasan total revenue, jumlah transaksi, rata-rata nilai order, beserta perbandingan dengan periode sebelumnya
-- Grafik revenue harian (line/bar/area), 10 menu terlaris, revenue per kategori
+- Grafik omzet harian (area/garis/batang) yang bisa diganti jadi tabel, 10 menu terlaris, omzet per kategori
 - Heatmap jam ramai per hari
 - Export laporan ke PDF, Excel, dan CSV
 - Monitor stok (hanya lihat)
@@ -57,7 +62,7 @@ Pelanggan scan QR → pilih menu → checkout
     [Diproses] → [Siap] → [Selesai]
 ```
 
-Stok baru dipotong setelah kasir konfirmasi pembayaran, bukan saat pelanggan checkout. Jadi pesanan yang batal tidak mengacaukan jumlah stok. Proses potong stok dan pencatatan riwayatnya dijalankan dalam satu transaksi database, jadi kalau salah satu gagal, semuanya dibatalkan.
+Stok baru dipotong setelah kasir konfirmasi pembayaran, bukan saat pelanggan checkout. Kalau pesanan yang sudah dibayar dibatalkan, stoknya dikembalikan. Proses potong stok dan pencatatan riwayatnya dijalankan dalam satu transaksi database, jadi kalau salah satu gagal, semuanya dibatalkan.
 
 ## Tampilan
 
@@ -105,6 +110,8 @@ Stok baru dipotong setelah kasir konfirmasi pembayaran, bukan saat pelanggan che
 | Database | MySQL 8 |
 | Frontend | Blade, Tailwind CSS 3, Alpine.js, Vite |
 | Grafik | Chart.js 4 |
+| Ikon | Lucide (SVG lokal di `resources/icons`) |
+| Font | Bricolage Grotesque dan Plus Jakarta Sans, disimpan lokal |
 | Date picker | Flatpickr |
 | QR Code | simplesoftwareio/simple-qrcode |
 | Export PDF | barryvdh/laravel-dompdf |
@@ -116,7 +123,7 @@ Stok baru dipotong setelah kasir konfirmasi pembayaran, bukan saat pelanggan che
 Kebutuhan: PHP 8.2+, Composer, Node.js 18+, MySQL. Saya pakai Laragon di Windows, tapi XAMPP atau setup lain juga bisa.
 
 ```bash
-git clone https://github.com/<username>/cafepos.git
+git clone https://github.com/ucuf-cyber/cafepos.git
 cd cafepos
 
 composer install
@@ -150,7 +157,17 @@ php artisan serve
 
 Buka `http://127.0.0.1:8000`. Kalau mau ngoding sambil hot reload, jalankan `npm run dev` di terminal terpisah.
 
-> Kalau pakai `php artisan serve`, ubah `APP_URL` di `.env` jadi `http://127.0.0.1:8000` supaya link QR meja mengarah ke alamat yang benar.
+> QR meja memakai alamat yang sedang dibuka di browser. Sebelum mencetak QR, buka aplikasi lewat IP atau domain server, bukan `127.0.0.1`, supaya bisa dipindai dari HP pelanggan.
+
+Zona waktu bawaan `Asia/Jakarta`. Ganti lewat `APP_TIMEZONE` di `.env` kalau perlu.
+
+## Menjalankan Tes
+
+```bash
+php vendor/bin/phpunit
+```
+
+Tes memakai SQLite di memori, jadi database MySQL tidak tersentuh. Aktifkan ekstensi `pdo_sqlite` di `php.ini` dulu.
 
 ## Akun Demo
 
@@ -164,7 +181,7 @@ Semua password: `password`
 
 Seeder juga mengisi 4 kategori, 14 menu, 11 meja (meja 1 sampai 10 dan VIP), 2 rekening bank, dan pengaturan pembayaran default.
 
-Untuk mencoba sisi pelanggan, login sebagai admin, buka **Meja & QR**, lalu klik **Preview** di salah satu meja. Atau scan QR-nya dari HP kalau HP dan laptop ada di jaringan yang sama.
+Untuk mencoba sisi pelanggan, login sebagai admin, buka **Meja & QR**, lalu klik ikon **Buka menu** di salah satu meja. Atau scan QR-nya dari HP kalau HP dan laptop ada di jaringan yang sama.
 
 ## Struktur Folder
 
@@ -175,10 +192,12 @@ app/
 │   ├── Owner/           # dashboard keuangan, stok, export laporan
 │   ├── CustomerController.php
 │   ├── KasirController.php
+│   ├── NotificationController.php
 │   └── PaymentController.php
 ├── Http/Middleware/
 │   └── RoleMiddleware.php   # batasi akses per role
-└── Models/
+├── Models/
+└── Support/                 # ikon dan ilustrasi menu
 database/
 ├── migrations/
 └── seeders/
@@ -194,7 +213,7 @@ routes/web.php
 ## Rencana Pengembangan
 
 - Notifikasi real-time pakai WebSocket (sekarang masih polling)
-- Cetak struk ke printer thermal
+- Cetak struk langsung ke printer thermal (sekarang lewat dialog cetak browser)
 - Tampilan khusus dapur (kitchen display)
 - Integrasi payment gateway agar QRIS terverifikasi otomatis
 

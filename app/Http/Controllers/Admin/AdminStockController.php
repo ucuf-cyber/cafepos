@@ -33,7 +33,7 @@ class AdminStockController extends Controller
             'menu_item_id' => $menu->id,
             'menu_name' => $menu->name,
             'qty_before' => $before,
-            'qty_change' => $data['qty_change'],
+            'qty_change' => $after - $before,
             'qty_after' => $after,
             'reason' => $data['reason'],
             'changed_by' => Auth::id(),

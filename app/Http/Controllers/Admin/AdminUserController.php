@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
+use App\Models\StockHistory;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -54,6 +56,10 @@ class AdminUserController extends Controller
             unset($data['password']);
         }
         $data['is_active'] = $request->boolean('is_active', true);
+        if ($user->id === auth()->id()) {
+            // Jangan sampai admin mengunci dirinya sendiri
+            unset($data['role'], $data['is_active']);
+        }
         $user->update($data);
         return redirect()->route('admin.users.index')->with('success', 'Pengguna diperbarui.');
     }
@@ -63,7 +69,12 @@ class AdminUserController extends Controller
         if ($id === auth()->id()) {
             return back()->with('error', 'Tidak bisa menghapus akun sendiri.');
         }
-        User::findOrFail($id)->delete();
+        $user = User::findOrFail($id);
+        $used = Order::where('payment_confirmed_by', $id)->exists() || StockHistory::where('changed_by', $id)->exists();
+        if ($used) {
+            return back()->with('error', "{$user->name} tercatat di riwayat transaksi, jadi tidak bisa dihapus. Nonaktifkan lewat Edit.");
+        }
+        $user->delete();
         return back()->with('success', 'Pengguna dihapus.');
     }
 }
